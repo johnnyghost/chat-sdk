@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CharactersIndexRouteImport } from './routes/characters/index'
+import { Route as ApiWebhooksPlatformRouteImport } from './routes/api/webhooks/$platform'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -22,31 +23,40 @@ const CharactersIndexRoute = CharactersIndexRouteImport.update({
   path: '/characters/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiWebhooksPlatformRoute = ApiWebhooksPlatformRouteImport.update({
+  id: '/api/webhooks/$platform',
+  path: '/api/webhooks/$platform',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/characters/': typeof CharactersIndexRoute
+  '/api/webhooks/$platform': typeof ApiWebhooksPlatformRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/characters': typeof CharactersIndexRoute
+  '/api/webhooks/$platform': typeof ApiWebhooksPlatformRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/characters/': typeof CharactersIndexRoute
+  '/api/webhooks/$platform': typeof ApiWebhooksPlatformRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/characters/'
+  fullPaths: '/' | '/characters/' | '/api/webhooks/$platform'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/characters'
-  id: '__root__' | '/' | '/characters/'
+  to: '/' | '/characters' | '/api/webhooks/$platform'
+  id: '__root__' | '/' | '/characters/' | '/api/webhooks/$platform'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CharactersIndexRoute: typeof CharactersIndexRoute
+  ApiWebhooksPlatformRoute: typeof ApiWebhooksPlatformRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -65,12 +75,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CharactersIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/webhooks/$platform': {
+      id: '/api/webhooks/$platform'
+      path: '/api/webhooks/$platform'
+      fullPath: '/api/webhooks/$platform'
+      preLoaderRoute: typeof ApiWebhooksPlatformRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CharactersIndexRoute: CharactersIndexRoute,
+  ApiWebhooksPlatformRoute: ApiWebhooksPlatformRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
