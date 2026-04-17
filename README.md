@@ -35,7 +35,7 @@ bun run build
 bun run preview
 ```
 
-The development server will start at `http://localhost:3000`
+The development server will start at `http://localhost:3001`
 
 ## 📁 Project Structure
 
@@ -152,6 +152,213 @@ TypeScript is configured with strict mode enabled for maximum type safety:
 - No unused locals/parameters
 - Strict property initialization
 
+## 🤖 Chat Bot (Slack + GitHub)
+
+This project includes a cross-platform dev workflow bot built with [Chat SDK](https://chat-sdk.dev). The bot works on **Slack** and **GitHub** with a single codebase, demonstrating multi-adapter support.
+
+### Prerequisites
+
+- A [Slack workspace](https://slack.com) where you can install apps
+- A running Redis instance (for state management)
+- [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) for local tunnel
+
+### Slack App Setup
+
+1. Go to [api.slack.com/apps](https://api.slack.com/apps) and click **Create New App** > **From an app manifest**
+2. Select your workspace and paste the manifest below
+3. Click **Create**
+
+#### Get the Signing Secret
+
+1. In your app settings, go to **Basic Information** > **App Credentials**
+2. Copy the **Signing Secret** and add it to your `.env` as `SLACK_SIGNING_SECRET`
+
+#### Get the Bot User OAuth Token
+
+1. In your app settings, go to **OAuth & Permissions** in the left sidebar
+2. Click **Install to Workspace** and approve the requested permissions
+3. After installation, the **Bot User OAuth Token** (`xoxb-...`) will appear at the top of the page
+4. Copy it and add it to your `.env` as `SLACK_BOT_TOKEN`
+
+<details>
+<summary>Slack App Manifest</summary>
+
+```yaml
+display_information:
+  name: My Bot
+  description: A bot built with Chat SDK
+
+features:
+  bot_user:
+    display_name: My Bot
+    always_online: true
+
+oauth_config:
+  scopes:
+    bot:
+      - app_mentions:read
+      - channels:history
+      - channels:read
+      - chat:write
+      - groups:history
+      - groups:read
+      - im:history
+      - im:read
+      - mpim:history
+      - mpim:read
+      - reactions:read
+      - reactions:write
+      - users:read
+
+settings:
+  event_subscriptions:
+    request_url: https://YOUR_DOMAIN/api/webhooks/slack
+    bot_events:
+      - app_mention
+      - message.channels
+      - message.groups
+      - message.im
+      - message.mpim
+  interactivity:
+    is_enabled: true
+    request_url: https://YOUR_DOMAIN/api/webhooks/slack
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false
+```
+
+</details>
+
+### GitHub Setup
+
+#### Get the `GITHUB_TOKEN`
+
+1. Go to [github.com/settings/tokens?type=beta](https://github.com/settings/tokens?type=beta) (Fine-grained tokens, recommended) or [github.com/settings/tokens](https://github.com/settings/tokens) (Classic tokens)
+2. Click **Generate new token**
+3. **Fine-grained token**: give it a name, set an expiration, select the repository you want to test with, and grant these permissions:
+   - **Issues**: Read and write
+   - **Pull requests**: Read and write
+   - **Metadata**: Read-only (auto-selected)
+4. **Classic token**: check the `repo` scope
+5. Click **Generate token** and copy the value (starts with `ghp_` for classic or `github_pat_` for fine-grained)
+6. Add it to your `.env` as `GITHUB_TOKEN`
+
+#### Get the `GITHUB_WEBHOOK_SECRET`
+
+This is a secret string you create yourself. It's used to verify that incoming webhooks are actually from GitHub, not a third party.
+
+Generate one by running:
+
+```bash
+openssl rand -hex 20
+```
+
+Copy the output and save it -- you'll use it in both your `.env` and the GitHub webhook settings.
+
+#### Get the `GITHUB_BOT_USERNAME`
+
+This is simply your GitHub username (e.g. `joaohenriques`). It's used to detect when someone `@mentions` the bot in a PR or issue comment.
+
+You can find it at [github.com/settings/profile](https://github.com/settings/profile) or in the URL when you visit your profile page.
+
+#### Create the GitHub Webhook
+
+1. Pick a repo you want to test with (e.g. `your-username/chat-sdk`)
+2. Go to that repo on GitHub
+3. Click **Settings** (tab at the top -- you need to be the repo owner)
+4. In the left sidebar, click **Webhooks**
+5. Click **Add webhook**
+6. Fill in:
+   - **Payload URL**: `https://YOUR_DOMAIN/api/webhooks/github` (use your cloudflared tunnel URL)
+   - **Content type**: select **application/json** (required -- the default `application/x-www-form-urlencoded` will not work)
+   - **Secret**: paste the same value you generated for `GITHUB_WEBHOOK_SECRET`
+7. Under "Which events would you like to trigger this webhook?", select **Let me select individual events**, then check:
+   - **Issue comments**
+   - **Pull request review comments**
+8. Make sure **Active** is checked
+9. Click **Add webhook**
+
+After setup, mention `@your-bot-username` in any issue or PR comment on that repo and the bot will respond.
+
+> **Note:** With a personal access token, the bot replies as your account. For production, consider using a [GitHub App](https://chat-sdk.dev/docs/adapters/github) instead for a dedicated bot identity, better rate limits, and security.
+
+#### Get the `SLACK_NOTIFY_USER` (optional)
+
+This enables cross-platform notifications: when someone mentions the bot on GitHub, it sends you a Slack DM.
+
+To find your Slack user ID:
+
+1. Open **Slack** and click on your **profile picture**
+2. Click **Profile**
+3. Click the **three dots** (**...**) menu
+4. Click **Copy member ID**
+
+It looks like `U07ABC123XY`. Add it to your `.env` as `SLACK_NOTIFY_USER`.
+
+### Environment Variables
+
+Add the following to your `.env` file:
+
+```bash
+SLACK_BOT_TOKEN=xoxb-your-bot-token
+SLACK_SIGNING_SECRET=your-signing-secret
+SLACK_NOTIFY_USER=U07ABC123XY
+REDIS_URL=redis://localhost:6379
+
+GITHUB_TOKEN=ghp_xxxxxxxxxxxx
+GITHUB_WEBHOOK_SECRET=your-webhook-secret
+GITHUB_BOT_USERNAME=your-bot-username
+```
+
+These are auto-detected by the Chat SDK adapters. `SLACK_NOTIFY_USER` is optional -- if omitted, the bot won't send Slack DMs for GitHub mentions.
+
+### Running Locally
+
+1. Start Redis:
+
+```bash
+docker run -d --name redis -p 6379:6379 redis
+# or: brew services start redis
+```
+
+2. Start the dev server:
+
+```bash
+bun run dev
+```
+
+3. In a separate terminal, expose it with a tunnel:
+
+```bash
+cloudflared tunnel --url http://localhost:3001
+```
+
+> **Note:** Vite is configured to allow `*.trycloudflare.com` hosts via `server.allowedHosts` in `vite.config.ts`. If you use a different tunnel provider, add its domain there as well.
+
+4. Copy the generated HTTPS URL (e.g. `https://something-random.trycloudflare.com`) and update your webhook URLs:
+   - **Slack**: go to your app at [api.slack.com/apps](https://api.slack.com/apps) and set both **Event Subscriptions** and **Interactivity** Request URLs to `https://<tunnel-url>/api/webhooks/slack`
+   - **GitHub**: go to your repo's **Settings > Webhooks**, edit the webhook you created, and set the Payload URL to `https://<tunnel-url>/api/webhooks/github`
+
+5. Test on **Slack**: invite the bot to a channel (`/invite @My Bot`) and @mention it
+6. Test on **GitHub**: open an issue or PR on the repo where you added the webhook and leave a comment mentioning `@your-bot-username`
+
+### Key Files
+
+| File | Purpose |
+|------|---------|
+| `src/lib/bot.ts` | Bot instance with Slack + GitHub adapters |
+| `src/lib/examples/dev-workflow.tsx` | Cross-platform handlers (mentions, actions, reactions) |
+| `src/routes/api/webhooks/$platform.ts` | Dynamic webhook route (`/api/webhooks/slack`, `/api/webhooks/github`) |
+
+### What the Demo Shows
+
+- **Unified mention handling** -- same `onNewMention` handler fires on both Slack and GitHub, with platform-aware responses (Block Kit cards on Slack, GFM Markdown on GitHub)
+- **Cross-platform notifications** -- when mentioned on GitHub, the bot sends you a Slack DM with who mentioned you and what they said
+- **Real GitHub PR data** -- select a repo from the dropdown and get live PR status with review states, fetched from the GitHub API
+- **Interactive components** -- Slack gets a card with a repo selector dropdown, "PR Status" and "Platform Info" buttons, tables, and link buttons
+- **Reactions** -- react with :rocket: on either platform and the bot responds
+- **Thread subscriptions** -- subscribe to a GitHub issue thread or Slack thread, and the bot echoes follow-up messages with the platform name
+
 ## 🚀 Deployment
 
 ### Building for Production
@@ -164,10 +371,10 @@ This generates an optimized production build in the `.output` directory.
 
 ### Environment Variables
 
-Create a `.env` file based on `.env.example`:
+Create a `.env` file based on `.env.sample`:
 
 ```bash
-cp .env.example .env
+cp .env.sample .env
 ```
 
 **Important:** Prefix client-side environment variables with `VITE_` to expose them to the browser.
@@ -178,6 +385,7 @@ cp .env.example .env
 - [Feature Development Guide](docs/features.md)
 - [State Management Patterns](docs/state-management.md)
 - [API Layer Guide](docs/api-layer.md)
+- [Slack Bot Guide (Chat SDK)](https://chat-sdk.dev/docs/guides/slack-nextjs)
 
 ## 🛠️ Tech Stack
 
@@ -186,6 +394,7 @@ cp .env.example .env
 - **UI Components**: [shadcn/ui](https://ui.shadcn.com/)
 - **Styling**: [Tailwind CSS](https://tailwindcss.com/)
 - **State Management**: [TanStack Query](https://tanstack.com/query) + [Zustand](https://zustand-demo.pmnd.rs/)
+- **Chat/Bot**: [Chat SDK](https://chat-sdk.dev) + [Redis](https://redis.io)
 - **Runtime**: [Bun](https://bun.sh)
 - **Linting**: [Biome](https://biomejs.dev/)
 
